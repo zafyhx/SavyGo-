@@ -1,0 +1,540 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                    String      @id @default(cuid())
+  email                 String      @unique
+  password              String
+  name                  String
+  role                  UserRole
+  avatar                String?
+  branchId              String?
+  branch                Branch?     @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  isActive              Boolean     @default(true)
+  lastLoginAt           DateTime?
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+  transactions          Transaction[]
+  attendances           Attendance[]
+  activityLogs          ActivityLog[]
+
+  @@index([branchId])
+  @@index([role])
+}
+
+enum UserRole {
+  SUPERADMIN
+  ADMIN
+  MANAGER
+  CASHIER
+  WAREHOUSE
+}
+
+model Branch {
+  id                    String      @id @default(cuid())
+  name                  String
+  address               String
+  phone                 String
+  isActive              Boolean     @default(true)
+  managerId             String?
+  users                 User[]
+  products              Product[]
+  transactions          Transaction[]
+  inventories           Inventory[]
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+
+  @@index([managerId])
+}
+
+model Warehouse {
+  id                    String      @id @default(cuid())
+  name                  String
+  address               String
+  manager               String
+  isActive              Boolean     @default(true)
+  stocks                Stock[]
+  purchaseOrders        PurchaseOrder[]
+  stockTransfers        StockTransfer[]
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+}
+
+model Supplier {
+  id                    String      @id @default(cuid())
+  name                  String
+  phone                 String
+  email                 String?
+  address               String
+  paymentTerms          String
+  isActive              Boolean     @default(true)
+  purchaseOrders        PurchaseOrder[]
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+}
+
+model Category {
+  id                    String      @id @default(cuid())
+  name                  String      @unique
+  icon                  String
+  color                 String
+  isActive              Boolean     @default(true)
+  products              Product[]
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+}
+
+model Unit {
+  id                    String      @id @default(cuid())
+  name                  String      @unique
+  conversionRate        Float       @default(1)
+  baseUnit              String
+  products              Product[]
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+}
+
+model Product {
+  id                    String      @id @default(cuid())
+  sku                   String      @unique
+  name                  String
+  description           String?
+  categoryId            String
+  category              Category    @relation(fields: [categoryId], references: [id])
+  price                 Float
+  cost                  Float
+  stock                 Float       @default(0)
+  minStock              Float       @default(0)
+  unitId                String
+  unit                  Unit        @relation(fields: [unitId], references: [id])
+  barcode               String?     @unique
+  imageUrl              String?
+  isActive              Boolean     @default(true)
+  hasExpiry             Boolean     @default(false)
+  expiryDate            DateTime?
+  hasSerial             Boolean     @default(false)
+  serialNumbers         String[]    @default([])
+  stockMethod           StockMethod @default(FIFO)
+  branchId              String
+  branch                Branch      @relation(fields: [branchId], references: [id])
+  inventories           Inventory[]
+  stocks                Stock[]
+  cartItems             CartItem[]
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+
+  @@unique([sku, branchId])
+  @@index([categoryId])
+  @@index([branchId])
+}
+
+enum StockMethod {
+  FIFO
+  LIFO
+}
+
+model Inventory {
+  id                    String      @id @default(cuid())
+  productId             String
+  product               Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  branchId              String
+  branch                Branch      @relation(fields: [branchId], references: [id])
+  quantity              Float
+  expiryDate            DateTime?
+  batchNumber           String?
+  serialNumbers         String[]    @default([])
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+
+  @@unique([productId, branchId, batchNumber])
+  @@index([productId])
+  @@index([branchId])
+}
+
+model Stock {
+  id                    String      @id @default(cuid())
+  productId             String
+  product               Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  warehouseId           String
+  warehouse             Warehouse   @relation(fields: [warehouseId], references: [id])
+  quantity              Float
+  batchNumber           String?
+  lotNumber             String?
+  expiryDate            DateTime?
+  serialNumbers         String[]    @default([])
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+
+  @@index([productId])
+  @@index([warehouseId])
+}
+
+model Customer {
+  id                    String      @id @default(cuid())
+  name                  String
+  phone                 String      @unique
+  email                 String?
+  segment               CustomerSegment @default(NEW)
+  loyaltyPoints         Int         @default(0)
+  totalSpend            Float       @default(0)
+  totalTransactions     Int         @default(0)
+  lastVisit             DateTime?
+  transactions          Transaction[]
+  rewards               Reward[]
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+
+  @@index([segment])
+}
+
+enum CustomerSegment {
+  NEW
+  REGULAR
+  VIP
+  INACTIVE
+}
+
+model Reward {
+  id                    String      @id @default(cuid())
+  customerId            String
+  customer              Customer    @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  name                  String
+  pointsRequired        Int
+  isRedeemed            Boolean     @default(false)
+  redeemedAt            DateTime?
+  expiresAt             DateTime?
+  createdAt             DateTime    @default(now())
+
+  @@index([customerId])
+}
+
+model Transaction {
+  id                    String      @id @default(cuid())
+  receiptNumber         String      @unique
+  branchId              String
+  branch                Branch      @relation(fields: [branchId], references: [id])
+  cashierId             String
+  cashier               User        @relation(fields: [cashierId], references: [id])
+  customerId            String?
+  customer              Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  items                 CartItem[]
+  subtotal              Float
+  discountAmount        Float       @default(0)
+  discountType          DiscountType @default(FIXED)
+  taxAmount             Float       @default(0)
+  taxRate               Float       @default(11)
+  totalAmount           Float
+  paymentMethod         PaymentMethod
+  paymentStatus         PaymentStatus @default(COMPLETED)
+  status                TransactionStatus @default(COMPLETED)
+  notes                 String?
+  profitAmount          Float       @default(0)
+  createdAt             DateTime    @default(now())
+  voilatedAt            DateTime?
+
+  @@index([branchId])
+  @@index([cashierId])
+  @@index([customerId])
+  @@index([createdAt])
+}
+
+model CartItem {
+  id                    String      @id @default(cuid())
+  transactionId         String
+  transaction           Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  productId             String
+  product               Product     @relation(fields: [productId], references: [id])
+  quantity              Float
+  unitPrice             Float
+  discount              Float       @default(0)
+  discountType          DiscountType @default(FIXED)
+  subtotal              Float
+  cost                  Float
+  profitPerItem         Float       @default(0)
+  note                  String?
+
+  @@index([transactionId])
+  @@index([productId])
+}
+
+enum PaymentMethod {
+  CASH
+  QRIS
+  DEBIT
+  CREDIT
+  EWALLET
+  SPLIT
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FIXED
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  VOIDED
+  REFUNDED
+}
+
+model PurchaseOrder {
+  id                    String      @id @default(cuid())
+  poNumber              String      @unique
+  supplierId            String
+  supplier              Supplier    @relation(fields: [supplierId], references: [id])
+  warehouseId           String
+  warehouse             Warehouse   @relation(fields: [warehouseId], references: [id])
+  items                 POItem[]
+  status                POStatus    @default(DRAFT)
+  totalAmount           Float       @default(0)
+  receivedAmount        Float       @default(0)
+  expectedDelivery      DateTime?
+  actualDelivery        DateTime?
+  notes                 String?
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+
+  @@index([supplierId])
+  @@index([warehouseId])
+}
+
+model POItem {
+  id                    String      @id @default(cuid())
+  poId                  String
+  po                    PurchaseOrder @relation(fields: [poId], references: [id], onDelete: Cascade)
+  sku                   String
+  description           String
+  quantity              Float
+  quantityReceived      Float       @default(0)
+  unitPrice             Float
+  totalPrice            Float
+  createdAt             DateTime    @default(now())
+
+  @@index([poId])
+}
+
+enum POStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  IN_TRANSIT
+  RECEIVED
+  CANCELLED
+}
+
+model StockTransfer {
+  id                    String      @id @default(cuid())
+  referenceNumber       String      @unique
+  fromWarehouseId       String
+  fromWarehouse         Warehouse   @relation(fields: [fromWarehouseId], references: [id])
+  toWarehouseId         String?
+  toBranchId            String?
+  items                 TransferItem[]
+  status                TransferStatus @default(PENDING)
+  notes                 String?
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+
+  @@index([fromWarehouseId])
+}
+
+model TransferItem {
+  id                    String      @id @default(cuid())
+  transferId            String
+  transfer              StockTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  sku                   String
+  description           String
+  quantity              Float
+  quantityReceived      Float       @default(0)
+  createdAt             DateTime    @default(now())
+
+  @@index([transferId])
+}
+
+enum TransferStatus {
+  PENDING
+  IN_TRANSIT
+  RECEIVED
+  CANCELLED
+}
+
+model Expense {
+  id                    String      @id @default(cuid())
+  branchId              String?
+  category              String
+  description           String
+  amount                Float
+  paymentMethod         String
+  status                ExpenseStatus @default(PENDING)
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+
+  @@index([branchId])
+}
+
+enum ExpenseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PAID
+}
+
+model DailyClosing {
+  id                    String      @id @default(cuid())
+  branchId              String
+  date                  DateTime
+  openingCash           Float
+  closingCash           Float
+  expectedCash          Float
+  variance              Float
+  notes                 String?
+  createdAt             DateTime    @default(now())
+
+  @@unique([branchId, date])
+  @@index([branchId])
+}
+
+model ShiftReport {
+  id                    String      @id @default(cuid())
+  branchId              String
+  cashierId             String
+  startTime             DateTime
+  endTime               DateTime?
+  openingBalance        Float
+  closingBalance        Float
+  totalSales            Float
+  totalCash             Float
+  totalCard            Float        @default(0)
+  discrepancy           Float       @default(0)
+  notes                 String?
+  createdAt             DateTime    @default(now())
+}
+
+model Attendance {
+  id                    String      @id @default(cuid())
+  userId                String
+  user                  User        @relation(fields: [userId], references: [id])
+  date                  DateTime
+  checkInTime           DateTime?
+  checkOutTime          DateTime?
+  status                AttendanceStatus @default(ABSENT)
+  notes                 String?
+  createdAt             DateTime    @default(now())
+
+  @@unique([userId, date])
+  @@index([userId])
+}
+
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  ABSENT
+  SICK
+  LEAVE
+}
+
+model ActivityLog {
+  id                    String      @id @default(cuid())
+  userId                String
+  user                  User        @relation(fields: [userId], references: [id])
+  action                String
+  module                String
+  entityId              String?
+  changes               Json?
+  ipAddress             String?
+  userAgent             String?
+  createdAt             DateTime    @default(now())
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model SyncQueue {
+  id                    String      @id @default(cuid())
+  action                String
+  module                String
+  data                  Json
+  status                SyncStatus  @default(PENDING)
+  retryCount            Int         @default(0)
+  errorMessage          String?
+  createdAt             DateTime    @default(now())
+  processedAt           DateTime?
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+enum SyncStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model OfflineCache {
+  id                    String      @id @default(cuid())
+  key                   String      @unique
+  data                  Json
+  expiresAt             DateTime?
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+}
+
+model AuditLog {
+  id                    String      @id @default(cuid())
+  userId                String?
+  action                String
+  module                String
+  entityId              String?
+  oldData               Json?
+  newData               Json?
+  changes               String?
+  reason                String?
+  ipAddress             String?
+  createdAt             DateTime    @default(now())
+
+  @@index([userId])
+  @@index([createdAt])
+  @@index([action])
+}
+
+model SalesMetric {
+  id                    String      @id @default(cuid())
+  branchId              String
+  date                  DateTime
+  totalRevenue          Float
+  totalProfit           Float
+  totalTransactions     Int
+  averageTransaction    Float
+  createdAt             DateTime    @default(now())
+
+  @@unique([branchId, date])
+  @@index([branchId])
+}
+
+model ApiKey {
+  id                    String      @id @default(cuid())
+  name                  String
+  key                   String      @unique
+  isActive              Boolean     @default(true)
+  expiresAt             DateTime?
+  createdBy             String
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+
+  @@index([key])
+}
